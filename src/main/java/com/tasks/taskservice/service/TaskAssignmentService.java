@@ -6,9 +6,11 @@ import com.tasks.taskservice.model.*;
 import com.tasks.taskservice.repository.*;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 
 @Service
+@Transactional(readOnly = true)
 public class TaskAssignmentService {
     private final TaskAssignmentRepository assignments;
     private final TaskRepository tasks;
@@ -27,57 +29,49 @@ public class TaskAssignmentService {
     }
 
     public TaskAssignmentResponse get(Long id) {
-        synchronized (tasks) {
-            return TaskAssignmentResponse.from(assignments.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Назначение не найдено")));
-        }
+        return TaskAssignmentResponse.from(assignments.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Назначение не найдено")));
     }
 
     public List<TaskAssignmentResponse> all() {
-        synchronized (tasks) {
-            return assignments.findAllByOrderByIdAsc().stream().map(TaskAssignmentResponse::from).toList();
-        }
+        return assignments.findAllByOrderByIdAsc().stream().map(TaskAssignmentResponse::from).toList();
     }
 
     public List<TaskAssignmentResponse> forUser(Long id) {
-        synchronized (tasks) {
-            users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
-            return assignments.findByUserIdOrderByIdAsc(id).stream()
-                    .map(TaskAssignmentResponse::from).toList();
-        }
+        users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        return assignments.findByUserIdOrderByIdAsc(id).stream()
+                .map(TaskAssignmentResponse::from).toList();
     }
 
+    @Transactional
     public TaskAssignmentResponse create(TaskAssignmentDto dto) {
-        synchronized (tasks) {
-            // Сериализуем конкурирующие назначения даже до появления первой строки назначения.
-            Task task = tasks.findById(dto.taskId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Задача не найдена"));
-            users.findById(dto.userId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
-            if (task.getStatus() != TaskStatus.OPEN) {
-                throw new ConflictException("У задачи уже есть исполнитель");
-            }
-            var assignment = new TaskAssignment(null, dto.taskId(), dto.userId(),
-                    clock.instant(), TaskStatus.ASSIGNED);
-            return persist(task, assignment);
+        // Сериализуем конкурирующие назначения даже до появления первой строки назначения.
+        Task task = tasks.lockById(dto.taskId())
+                .orElseThrow(() -> new ResourceNotFoundException("Задача не найдена"));
+        users.lockById(dto.userId())
+                .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        if (task.getStatus() != TaskStatus.OPEN) {
+            throw new ConflictException("У задачи уже есть исполнитель");
         }
+        var assignment = new TaskAssignment(null, dto.taskId(), dto.userId(),
+                clock.instant(), TaskStatus.ASSIGNED);
+        return persist(task, assignment);
     }
 
+    @Transactional
     public TaskAssignmentResponse change(Long id, TaskStatus next) {
-        synchronized (tasks) {
-            TaskAssignment current = assignments.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Назначение не найдено"));
-            Task task = tasks.findById(current.getTaskId()).orElseThrow();
-            boolean allowed = switch (current.getStatus()) {
-                case ASSIGNED -> next == TaskStatus.IN_PROGRESS;
-                case IN_PROGRESS -> next == TaskStatus.COMPLETED;
-                default -> false;
-            };
-            if (!allowed) {
-                throw new ConflictException("Недопустимый переход " + current.getStatus() + " → " + next);
-            }
-            return persist(task, current.withStatus(next));
+        TaskAssignment current = assignments.lockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Назначение не найдено"));
+        Task task = tasks.lockById(current.getTaskId()).orElseThrow();
+        boolean allowed = switch (current.getStatus()) {
+            case ASSIGNED -> next == TaskStatus.IN_PROGRESS;
+            case IN_PROGRESS -> next == TaskStatus.COMPLETED;
+            default -> false;
+        };
+        if (!allowed) {
+            throw new ConflictException("Недопустимый переход " + current.getStatus() + " → " + next);
         }
+        return persist(task, current.withStatus(next));
     }
 
     private TaskAssignmentResponse persist(Task task, TaskAssignment assignment) {

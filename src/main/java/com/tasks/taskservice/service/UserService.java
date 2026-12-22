@@ -6,57 +6,49 @@ import com.tasks.taskservice.model.*;
 import com.tasks.taskservice.repository.*;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.Locale;
 
 @Service
+@Transactional(readOnly = true)
 public class UserService {
     private final UserRepository users;
     private final TaskAssignmentRepository assignments;
-    private final TaskRepository tasks;
 
     public UserService(
             UserRepository users,
-            TaskAssignmentRepository assignments,
-            TaskRepository tasks) {
+            TaskAssignmentRepository assignments) {
         this.users = users;
         this.assignments = assignments;
-        this.tasks = tasks;
     }
 
     public UserResponse get(Long id) {
-        synchronized (tasks) {
-            return UserResponse.from(users.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден")));
-        }
+        return UserResponse.from(users.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден")));
     }
 
     public List<UserResponse> all() {
-        synchronized (tasks) {
-            return users.findAllByOrderByIdAsc().stream().map(UserResponse::from).toList();
-        }
+        return users.findAllByOrderByIdAsc().stream().map(UserResponse::from).toList();
     }
 
+    @Transactional
     public UserResponse create(UserDto dto) {
-        synchronized (tasks) {
-            return save(null, dto);
-        }
+        return save(null, dto);
     }
 
+    @Transactional
     public UserResponse update(Long id, UserDto dto) {
-        synchronized (tasks) {
-            users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
-            return save(id, dto);
-        }
+        users.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        return save(id, dto);
     }
 
+    @Transactional
     public void delete(Long id) {
-        synchronized (tasks) {
-            users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
-            if (!assignments.findByUserIdOrderByIdAsc(id).isEmpty()) {
-                throw new ConflictException("У пользователя есть назначения");
-            }
-            users.deleteById(id);
+        users.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        if (!assignments.findByUserIdOrderByIdAsc(id).isEmpty()) {
+            throw new ConflictException("У пользователя есть назначения");
         }
+        users.deleteById(id);
     }
 
     private UserResponse save(Long id, UserDto dto) {

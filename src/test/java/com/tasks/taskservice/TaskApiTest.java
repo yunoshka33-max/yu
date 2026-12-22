@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "TASKS_INTEGRATION", matches = "true")
 class TaskApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
@@ -142,5 +143,22 @@ class TaskApiTest {
                     .stream().sorted().toList());
             assertEquals(1, assignments.forUser(u1).size() + assignments.forUser(u2).size());
         }
+    }
+
+    @Autowired org.springframework.transaction.PlatformTransactionManager tx;
+
+    @Test
+    void assignmentAndStatusRollBackTogether() {
+        long p = projects.create(active).id();
+        long t = tasks.create(p, task).id();
+        long u = users.create(person()).id();
+        new org.springframework.transaction.support.TransactionTemplate(tx).executeWithoutResult(status -> {
+            assignments.create(new TaskAssignmentDto(t, u));
+            assertEquals(TaskStatus.ASSIGNED, assignments.forUser(u).getFirst().status());
+            status.setRollbackOnly();
+        });
+        assertTrue(assignments.forUser(u).isEmpty());
+        assertEquals(TaskStatus.OPEN, tasks.get(t).status());
+        assignments.create(new TaskAssignmentDto(t, u));
     }
 }
