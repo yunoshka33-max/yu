@@ -1,0 +1,26 @@
+meta {
+  name: 12 Задача не найдена • 404
+  type: http
+  seq: 12
+}
+
+post {
+  url: http://127.0.0.1:8080/api/assignments
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "taskId": 999999999,
+    "userId": {{userId}}
+  }
+}
+
+assert {
+  res.status: eq 404
+}

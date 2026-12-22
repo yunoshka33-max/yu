@@ -1,0 +1,15 @@
+meta {
+  name: 17 Назначения пользователя • 200
+  type: http
+  seq: 17
+}
+
+get {
+  url: http://127.0.0.1:8080/api/users/{{userId}}/assignments
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}

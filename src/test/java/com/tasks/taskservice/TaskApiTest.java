@@ -1,0 +1,146 @@
+package com.tasks.taskservice;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tasks.taskservice.dto.*;
+import com.tasks.taskservice.model.*;
+import com.tasks.taskservice.service.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import java.time.LocalDate;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class TaskApiTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @Autowired ProjectService projects;
+    @Autowired TaskService tasks;
+    @Autowired UserService users;
+    @Autowired TaskAssignmentService assignments;
+    private final LocalDate start = LocalDate.now();
+    private final ProjectDto active = new ProjectDto("Релиз", "План", start, start.plusDays(7), ProjectStatus.ACTIVE);
+    private final ProjectDto closed = new ProjectDto("Релиз", "План", start, start.plusDays(7), ProjectStatus.CLOSED);
+    private final TaskDto task = new TaskDto("Прототип", "Форма входа", Priority.HIGH, start.plusDays(3));
+
+    private UserDto person() {
+        return new UserDto("Ирина", UUID.randomUUID() + "@example.org", Role.DEVELOPER);
+    }
+
+    private long create(String path, Object dto) throws Exception {
+        var response = mvc.perform(post("/api/" + path).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(dto)))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        long id = mapper.readTree(response.getContentAsByteArray()).get("id").asLong();
+        String kind = path.substring(path.lastIndexOf('/') + 1);
+        assertEquals("/api/" + kind + "/" + id, response.getHeader("Location"));
+        return id;
+    }
+
+    private void reject(String path, Object dto, int code) throws Exception {
+        mvc.perform(post("/api/" + path).contentType("application/json").content(mapper.writeValueAsBytes(dto)))
+                .andExpect(status().is(code)).andExpect(jsonPath("$.status").value(code))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    void crudAndLinks() throws Exception {
+        long p = create("projects", active);
+        long t = create("projects/" + p + "/tasks", task);
+        long u = create("users", person());
+        mvc.perform(get("/api/projects/" + p + "/tasks")).andExpect(jsonPath("$[0].id").value(t));
+        mvc.perform(delete("/api/projects/" + p)).andExpect(status().isConflict());
+        var changes = new LinkedHashMap<String, Object>();
+        changes.put("tasks/" + t, new TaskDto("Страница", "Макет", Priority.LOW, start));
+        changes.put("users/" + u, person());
+        changes.put("projects/" + p, closed);
+        for (var change : changes.entrySet()) {
+            var path = "/api/" + change.getKey();
+            var collection = path.substring(0, path.lastIndexOf('/'));
+            mvc.perform(get(collection)).andExpect(jsonPath("$").isArray());
+            mvc.perform(get(path)).andExpect(status().isOk());
+            var data = mapper.writeValueAsBytes(change.getValue());
+            mvc.perform(put(path).contentType("application/json").content(data)).andExpect(status().isOk());
+            mvc.perform(delete(path)).andExpect(status().isNoContent());
+            mvc.perform(delete(path)).andExpect(status().isNotFound());
+            mvc.perform(get(path)).andExpect(status().isNotFound());
+            mvc.perform(put(path).contentType("application/json").content(data)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void validatesProjectUserAndForeignKeys() throws Exception {
+        reject("projects", new ProjectDto("План", "Тест", start, start.minusDays(1), ProjectStatus.ACTIVE), 400);
+        reject("users", new UserDto("Ира", "bad", Role.TESTER), 400);
+        var user = person();
+        long u = create("users", user);
+        reject("users", new UserDto(user.name(), user.email().toUpperCase(Locale.ROOT), Role.TESTER), 409);
+        reject("projects/999999999/tasks", task, 404);
+        long p = create("projects", active);
+        reject("projects/" + p + "/tasks", new TaskDto("Тест", "API", Priority.HIGH, start.plusDays(8)), 409);
+        long t = create("projects/" + p + "/tasks", task);
+        reject("assignments", new TaskAssignmentDto(999999999L, u), 404);
+        reject("assignments", new TaskAssignmentDto(t, 999999999L), 404);
+        assertEquals(TaskStatus.OPEN, tasks.get(t).status());
+        mvc.perform(get("/api/users/999999999/assignments")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/users").contentType("application/json").content("{bad"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void assignmentStateMachine() throws Exception {
+        long p = create("projects", active);
+        long t = create("projects/" + p + "/tasks", task);
+        long u = create("users", person());
+        var data = new TaskAssignmentDto(t, u);
+        long a = create("assignments", data);
+        reject("assignments", data, 409);
+        mvc.perform(get("/api/users/" + u + "/assignments")).andExpect(jsonPath("$[0].id").value(a));
+        mvc.perform(get("/api/assignments/" + a)).andExpect(jsonPath("$.assignedAt").exists());
+        mvc.perform(delete("/api/users/" + u)).andExpect(status().isConflict());
+        mvc.perform(delete("/api/tasks/" + t)).andExpect(status().isConflict());
+        mvc.perform(put("/api/projects/" + p).contentType("application/json")
+                .content(mapper.writeValueAsBytes(closed))).andExpect(status().isConflict());
+        var url = "/api/assignments/" + a + "/status";
+        mvc.perform(patch(url).contentType("application/json").content(mapper.writeValueAsBytes(
+                new StatusDto(TaskStatus.COMPLETED)))).andExpect(status().isConflict());
+        for (var next : List.of(TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED)) {
+            mvc.perform(patch(url).contentType("application/json").content(mapper.writeValueAsBytes(new StatusDto(next))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(next.name()));
+            assertEquals(next, tasks.get(t).status());
+        }
+        projects.update(p, closed);
+        reject("projects/" + p + "/tasks", task, 409);
+    }
+
+    @Test
+    void onlyOneAssigneeWins() throws Exception {
+        long p = projects.create(active).id();
+        long t = tasks.create(p, task).id();
+        long u1 = users.create(person()).id();
+        long u2 = users.create(person()).id();
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (long user : List.of(u1, u2)) {
+                results.add(pool.submit(() -> {
+                    gate.await();
+                    return mvc.perform(post("/api/assignments").contentType("application/json")
+                            .content(mapper.writeValueAsBytes(new TaskAssignmentDto(t, user))))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            gate.countDown();
+            assertEquals(List.of(201, 409), List.of(results.get(0).get(), results.get(1).get())
+                    .stream().sorted().toList());
+            assertEquals(1, assignments.forUser(u1).size() + assignments.forUser(u2).size());
+        }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "Tasks 22 • ЛР1",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

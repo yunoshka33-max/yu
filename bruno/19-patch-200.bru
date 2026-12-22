@@ -1,0 +1,26 @@
+meta {
+  name: 19 Начать работу • 200
+  type: http
+  seq: 19
+}
+
+patch {
+  url: http://127.0.0.1:8080/api/assignments/{{assignmentId}}/status
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "IN_PROGRESS"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq IN_PROGRESS
+}

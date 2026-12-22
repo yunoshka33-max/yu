@@ -1,0 +1,15 @@
+meta {
+  name: 24 Удалить черновик • 204
+  type: http
+  seq: 24
+}
+
+delete {
+  url: http://127.0.0.1:8080/api/tasks/{{draftId}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 204
+}

@@ -1,0 +1,15 @@
+meta {
+  name: 09 Все пользователи • 200
+  type: http
+  seq: 9
+}
+
+get {
+  url: http://127.0.0.1:8080/api/users
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}

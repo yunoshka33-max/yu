@@ -1,0 +1,32 @@
+meta {
+  name: 23 Временная задача • 201
+  type: http
+  seq: 23
+}
+
+post {
+  url: http://127.0.0.1:8080/api/projects/{{projectId}}/tasks
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "title": "Черновик",
+    "description": "Подбор занятий по группе",
+    "priority": "LOW",
+    "dueDate": "2029-06-10"
+  }
+}
+
+script:post-response {
+  bru.setVar("draftId", res.getBody().id);
+}
+
+assert {
+  res.status: eq 201
+}

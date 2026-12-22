@@ -1,0 +1,29 @@
+meta {
+  name: 20 Раннее закрытие проекта • 409
+  type: http
+  seq: 20
+}
+
+put {
+  url: http://127.0.0.1:8080/api/projects/{{projectId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Мобильное расписание",
+    "description": "Сервис для студентов",
+    "startDate": "2026-09-01",
+    "endDate": "2030-12-31",
+    "status": "CLOSED"
+  }
+}
+
+assert {
+  res.status: eq 409
+}

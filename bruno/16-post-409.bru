@@ -1,0 +1,26 @@
+meta {
+  name: 16 Повторное назначение • 409
+  type: http
+  seq: 16
+}
+
+post {
+  url: http://127.0.0.1:8080/api/assignments
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "taskId": {{taskId}},
+    "userId": {{userId}}
+  }
+}
+
+assert {
+  res.status: eq 409
+}

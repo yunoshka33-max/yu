@@ -1,0 +1,27 @@
+meta {
+  name: 11 Ошибка формата почты • 400
+  type: http
+  seq: 11
+}
+
+post {
+  url: http://127.0.0.1:8080/api/users
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Анна Волкова",
+    "email": "invalid",
+    "role": "DEVELOPER"
+  }
+}
+
+assert {
+  res.status: eq 400
+}

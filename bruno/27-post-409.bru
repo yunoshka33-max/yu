@@ -1,0 +1,28 @@
+meta {
+  name: 27 Проект уже закрыт • 409
+  type: http
+  seq: 27
+}
+
+post {
+  url: http://127.0.0.1:8080/api/projects/{{projectId}}/tasks
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "title": "Фильтр по группе",
+    "description": "Подбор занятий по группе",
+    "priority": "HIGH",
+    "dueDate": "2029-06-10"
+  }
+}
+
+assert {
+  res.status: eq 409
+}

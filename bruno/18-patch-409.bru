@@ -1,0 +1,25 @@
+meta {
+  name: 18 Пропуск этапа работы • 409
+  type: http
+  seq: 18
+}
+
+patch {
+  url: http://127.0.0.1:8080/api/assignments/{{assignmentId}}/status
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "COMPLETED"
+  }
+}
+
+assert {
+  res.status: eq 409
+}

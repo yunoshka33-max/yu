@@ -1,0 +1,15 @@
+meta {
+  name: 04 Повторное чтение • 200
+  type: http
+  seq: 4
+}
+
+get {
+  url: http://127.0.0.1:8080/api/projects/{{projectId}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}

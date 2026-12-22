@@ -1,0 +1,31 @@
+meta {
+  name: 14 Назначить исполнителя • 201
+  type: http
+  seq: 14
+}
+
+post {
+  url: http://127.0.0.1:8080/api/assignments
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "taskId": {{taskId}},
+    "userId": {{userId}}
+  }
+}
+
+script:post-response {
+  bru.setVar("assignmentId", res.getBody().id);
+}
+
+assert {
+  res.status: eq 201
+  res.body.status: eq ASSIGNED
+}
