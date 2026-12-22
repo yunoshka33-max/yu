@@ -7,27 +7,38 @@ import com.tasks.taskservice.repository.*;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.tasks.taskservice.cache.CatalogCache;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Service
 @Transactional(readOnly = true)
 public class ProjectService {
     private final ProjectRepository projects;
     private final TaskRepository tasks;
+    private final CatalogCache cache;
+    private final ApplicationEventPublisher events;
 
     public ProjectService(
             ProjectRepository projects,
-            TaskRepository tasks) {
+            TaskRepository tasks,
+            CatalogCache cache,
+            ApplicationEventPublisher events) {
         this.projects = projects;
         this.tasks = tasks;
+        this.cache = cache;
+        this.events = events;
     }
 
     public ProjectResponse get(Long id) {
-        return ProjectResponse.from(projects.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Проект не найден")));
+        return cache.read("projects:" + id, 300, new TypeReference<>() {},
+                () -> ProjectResponse.from(projects.findById(id)
+                            .orElseThrow(() -> new ResourceNotFoundException("Проект не найден"))));
     }
 
     public List<ProjectResponse> all() {
-        return projects.findAllByOrderByIdAsc().stream().map(ProjectResponse::from).toList();
+        return cache.read("projects", 60, new TypeReference<>() {},
+                () -> projects.findAllByOrderByIdAsc().stream().map(ProjectResponse::from).toList());
     }
 
     @Transactional
@@ -56,6 +67,7 @@ public class ProjectService {
             throw new ConflictException("В проекте есть задачи");
         }
         projects.deleteById(id);
+        events.publishEvent(new CatalogCache.Changed("projects", id));
     }
 
     private ProjectResponse save(Long id, ProjectDto dto) {
@@ -64,6 +76,7 @@ public class ProjectService {
         }
         var saved = projects.save(new Project(id, dto.name().strip(), dto.description(),
                 dto.startDate(), dto.endDate(), dto.status()));
+        events.publishEvent(new CatalogCache.Changed("projects", saved.getId()));
         return ProjectResponse.from(saved);
     }
 }
