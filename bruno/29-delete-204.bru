@@ -1,15 +1,15 @@
 meta {
-  name: 26 Проверить удаление • 404
+  name: 29 Удалить черновик • 204
   type: http
-  seq: 26
+  seq: 29
 }
 
-get {
+delete {
   url: http://127.0.0.1:8080/api/tasks/{{draftId}}
   body: none
   auth: none
 }
 
 assert {
-  res.status: eq 404
+  res.status: eq 204
 }

@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Задачи • Вариант 22 • ЛР4",
+    "name": "Задачи • Вариант 22 • ЛР5",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -677,7 +677,98 @@
       ]
     },
     {
-      "name": "25 Удалить черновик • 204",
+      "name": "25 Запрос без токена • 401",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8081/client/tasks/{{taskId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 Карточка Mono • 200",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8081/client/tasks/{{taskId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer tasks-demo-22"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27 Высокий приоритет Flux • 200",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8081/client/tasks?priority=HIGH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer tasks-demo-22"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 Ошибка приоритета • 400",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8081/client/tasks?priority=BAD",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer tasks-demo-22"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "29 Удалить черновик • 204",
       "request": {
         "method": "DELETE",
         "url": "http://127.0.0.1:8080/api/tasks/{{draftId}}",
@@ -696,7 +787,7 @@
       ]
     },
     {
-      "name": "26 Проверить удаление • 404",
+      "name": "30 Проверить удаление • 404",
       "request": {
         "method": "GET",
         "url": "http://127.0.0.1:8080/api/tasks/{{draftId}}",
@@ -715,7 +806,7 @@
       ]
     },
     {
-      "name": "27 Закрыть проект • 200",
+      "name": "31 Закрыть проект • 200",
       "request": {
         "method": "PUT",
         "url": "http://127.0.0.1:8080/api/projects/{{projectId}}",
@@ -749,7 +840,7 @@
       ]
     },
     {
-      "name": "28 Проект уже закрыт • 409",
+      "name": "32 Проект уже закрыт • 409",
       "request": {
         "method": "POST",
         "url": "http://127.0.0.1:8080/api/projects/{{projectId}}/tasks",

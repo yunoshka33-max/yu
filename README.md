@@ -1,17 +1,18 @@
-# ЛР4. Обмен событиями через Kafka
+# ЛР5. WebFlux и реактивный клиент
 
 **Вариант 22 · Сервис управления задачами**
 
-Модуль назначений записывает TaskAssigned и TaskCompleted в assignment_outbox в той же транзакции, что и изменение двух основных таблиц. Фоновый AssignmentPublisher читает очередь по порядку, публикует записи в топик tasks.assignment.v1 с ключом assignmentId и ставит published_at после подтверждения Kafka.
+ЛР5 сохраняет функциональность ЛР4 и добавляет два HTTP-процесса. В материалах WebFlux задание подписано как ЛР2. Здесь сохранена нумерация общего плана курса, поэтому PostgreSQL находится в ЛР2, а оба сервиса WebFlux в ЛР5.
 
-Модуль проектов получает сообщения через @KafkaListener. ProjectEventConsumer записывает их в project_events. При повторной доставке одно и то же значение event_id защищено первичным ключом и ON CONFLICT DO NOTHING. Тест duplicateDeliveryLeavesTwoUniqueEvents повторно отправляет исходное сообщение, завершает задачу и получает в журнале ровно два события разных типов.
+Сервер B на порту 8080 отдаёт одну задачу через /api/feed/tasks/{id} и поток через /api/feed/tasks. В Spring MVC чтение через блокирующие JPA и Redis выполняется на boundedElastic. Список сначала читается целиком, затем передаётся как NDJSON. В проекте нет реактивного драйвера БД.
 
-Покажите запрос 24 через секунду после смены статуса. Если брокер временно недоступен, в очереди останется неопубликованная строка. REST не ожидает доставки сообщения.
+Клиент A на порту 8081 использует WebFlux. RequestFilter проверяет Bearer-токен и формирует X-Request-Id. Фильтр WebClient передаёт идентификатор серверу вместе с X-Client. SelectionService отбирает задачи по приоритету. Попробуйте запросы 25–28. Ошибки сети, тайм-ауты и 5xx вызывают до двух повторов до выдачи первого элемента. После этого пользователь получает task=null и пояснение. Код 404 сохраняется. Для проверки отказа запустите процессы отдельно и остановите только сервер B.
 
-```sql
-SELECT seq, assignment_id, event_id, published_at FROM assignment_outbox ORDER BY seq;
-SELECT project_id, kind, event_id FROM project_events ORDER BY occurred_at;
+```sh
+curl -N -H 'Authorization: Bearer tasks-demo-22' 'http://127.0.0.1:8081/client/tasks?priority=HIGH'
 ```
+
+Можно переопределить TASKS_API и TASKS_TOKEN для клиента и заменить токен в коллекции. Значения по умолчанию предназначены для демонстрации на localhost.
 
 ## Запуск из исходников
 
@@ -21,6 +22,14 @@ SELECT project_id, kind, event_id FROM project_events ORDER BY occurred_at;
 docker compose up -d --wait
 ./mvnw package
 java -jar target/task-service-1.0.0.jar
+```
+
+В другом терминале из каталога lab5 запустите клиент.
+
+```sh
+cd task-client
+./mvnw package
+java -jar target/task-client-1.0.0.jar
 ```
 
 После запуска откройте http://127.0.0.1:8080/api/projects. На чистой базе вернётся []. Откройте папку bruno в Bruno или импортируйте Tasks22.postman_collection.json в Postman. Выполните коллекцию с начала. Идентификаторы и уникальный учебный адрес почты подставятся автоматически. Для остановки нажмите Ctrl+C в каждом окне с Java.
@@ -51,5 +60,6 @@ java -jar target/task-service-1.0.0.jar
 | GET | /api/users/{id}/assignments | Назначения пользователя |
 | PATCH | /api/assignments/{id}/status | Перевести назначение на следующий этап |
 | GET | /api/projects/{id}/events | Журнал событий Kafka |
+| GET | /client/tasks/{id}, /client/tasks?priority=HIGH | Карточка и поток через порт 8081 |
 
-Проверены 9 тестов JUnit и 28 запросов Bruno. Подробности в файле [Проверка.txt](Проверка.txt).
+Проверены 13 тестов JUnit и 32 запросов Bruno. Подробности в файле [Проверка.txt](Проверка.txt).
