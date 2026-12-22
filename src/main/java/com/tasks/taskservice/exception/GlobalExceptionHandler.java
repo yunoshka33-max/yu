@@ -43,4 +43,9 @@ public class GlobalExceptionHandler {
         e.getBindingResult().getFieldErrors().forEach(f -> fields.putIfAbsent(f.getField(), f.getDefaultMessage()));
         return ResponseEntity.badRequest().body(new ErrorResponse(400, "Ошибка проверки данных", fields));
     }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> constraint() {
+        return error(HttpStatus.CONFLICT, "Нарушена уникальность или связь записей");
+    }
 }

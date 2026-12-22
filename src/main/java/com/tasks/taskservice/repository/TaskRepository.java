@@ -2,34 +2,14 @@ package com.tasks.taskservice.repository;
 
 import com.tasks.taskservice.model.Task;
 import java.util.*;
-import org.springframework.stereotype.Repository;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.*;
 
-@Repository
-public class TaskRepository {
-    private final Map<Long, Task> data = new ConcurrentHashMap<>();
-    private final AtomicLong sequence = new AtomicLong();
+public interface TaskRepository extends JpaRepository<Task, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Task e where e.id = :id")
+    Optional<Task> lockById(Long id);
 
-    public Task save(Task item) {
-        if (item.getId() == null) item.setId(sequence.incrementAndGet());
-        data.put(item.getId(), item);
-        return item;
-    }
-
-    public Optional<Task> findById(Long id) {
-        return Optional.ofNullable(data.get(id));
-    }
-
-    public List<Task> findAllByOrderByIdAsc() {
-        return data.values().stream().sorted(Comparator.comparing(Task::getId)).toList();
-    }
-
-    public void deleteById(Long id) {
-        data.remove(id);
-    }
-
-    public List<Task> findByProjectIdOrderByIdAsc(Long projectId) {
-        return findAllByOrderByIdAsc().stream().filter(t -> t.getProjectId().equals(projectId)).toList();
-    }
+    List<Task> findAllByOrderByIdAsc();
+    List<Task> findByProjectIdOrderByIdAsc(Long projectId);
 }

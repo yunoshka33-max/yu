@@ -6,8 +6,10 @@ import com.tasks.taskservice.model.*;
 import com.tasks.taskservice.repository.*;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class ProjectService {
     private final ProjectRepository projects;
     private final TaskRepository tasks;
@@ -20,47 +22,40 @@ public class ProjectService {
     }
 
     public ProjectResponse get(Long id) {
-        synchronized (tasks) {
-            return ProjectResponse.from(projects.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Проект не найден")));
-        }
+        return ProjectResponse.from(projects.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Проект не найден")));
     }
 
     public List<ProjectResponse> all() {
-        synchronized (tasks) {
-            return projects.findAllByOrderByIdAsc().stream().map(ProjectResponse::from).toList();
-        }
+        return projects.findAllByOrderByIdAsc().stream().map(ProjectResponse::from).toList();
     }
 
+    @Transactional
     public ProjectResponse create(ProjectDto dto) {
-        synchronized (tasks) {
-            return save(null, dto);
-        }
+        return save(null, dto);
     }
 
+    @Transactional
     public ProjectResponse update(Long id, ProjectDto dto) {
-        synchronized (tasks) {
-            projects.findById(id).orElseThrow(() -> new ResourceNotFoundException("Проект не найден"));
-            for (Task task : tasks.findByProjectIdOrderByIdAsc(id)) {
-                if (dto.status() == ProjectStatus.CLOSED && task.getStatus() != TaskStatus.COMPLETED) {
-                    throw new ConflictException("В проекте есть незавершённые задачи");
-                }
-                if (task.getDueDate().isBefore(dto.startDate()) || task.getDueDate().isAfter(dto.endDate())) {
-                    throw new ConflictException("Изменение периода исключит срок существующей задачи");
-                }
+        projects.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Проект не найден"));
+        for (Task task : tasks.findByProjectIdOrderByIdAsc(id)) {
+            if (dto.status() == ProjectStatus.CLOSED && task.getStatus() != TaskStatus.COMPLETED) {
+                throw new ConflictException("В проекте есть незавершённые задачи");
             }
-            return save(id, dto);
+            if (task.getDueDate().isBefore(dto.startDate()) || task.getDueDate().isAfter(dto.endDate())) {
+                throw new ConflictException("Изменение периода исключит срок существующей задачи");
+            }
         }
+        return save(id, dto);
     }
 
+    @Transactional
     public void delete(Long id) {
-        synchronized (tasks) {
-            projects.findById(id).orElseThrow(() -> new ResourceNotFoundException("Проект не найден"));
-            if (!tasks.findByProjectIdOrderByIdAsc(id).isEmpty()) {
-                throw new ConflictException("В проекте есть задачи");
-            }
-            projects.deleteById(id);
+        projects.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Проект не найден"));
+        if (!tasks.findByProjectIdOrderByIdAsc(id).isEmpty()) {
+            throw new ConflictException("В проекте есть задачи");
         }
+        projects.deleteById(id);
     }
 
     private ProjectResponse save(Long id, ProjectDto dto) {
