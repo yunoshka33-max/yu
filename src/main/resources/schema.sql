@@ -30,3 +30,19 @@ CREATE TABLE IF NOT EXISTS task_assignments (
     status varchar(20) NOT NULL CHECK (status IN ('ASSIGNED','IN_PROGRESS','COMPLETED'))
 );
 CREATE INDEX IF NOT EXISTS by_assignee ON task_assignments(user_id, id);
+
+CREATE TABLE IF NOT EXISTS assignment_outbox (
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id uuid UNIQUE NOT NULL,
+    assignment_id bigint NOT NULL REFERENCES task_assignments(id),
+    payload text NOT NULL,
+    published_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS project_events (
+    event_id uuid PRIMARY KEY,
+    assignment_id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    kind varchar(32) NOT NULL,
+    occurred_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_by_project ON project_events(project_id, occurred_at);
