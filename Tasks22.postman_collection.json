@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Задачи • Вариант 22 • ЛР2",
+    "name": "Задачи • Вариант 22 • ЛР4",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -658,7 +658,26 @@
       ]
     },
     {
-      "name": "24 Удалить черновик • 204",
+      "name": "24 Журнал событий проекта • 200",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/projects/{{projectId}}/events",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 Удалить черновик • 204",
       "request": {
         "method": "DELETE",
         "url": "http://127.0.0.1:8080/api/tasks/{{draftId}}",
@@ -677,7 +696,7 @@
       ]
     },
     {
-      "name": "25 Проверить удаление • 404",
+      "name": "26 Проверить удаление • 404",
       "request": {
         "method": "GET",
         "url": "http://127.0.0.1:8080/api/tasks/{{draftId}}",
@@ -696,7 +715,7 @@
       ]
     },
     {
-      "name": "26 Закрыть проект • 200",
+      "name": "27 Закрыть проект • 200",
       "request": {
         "method": "PUT",
         "url": "http://127.0.0.1:8080/api/projects/{{projectId}}",
@@ -730,7 +749,7 @@
       ]
     },
     {
-      "name": "27 Проект уже закрыт • 409",
+      "name": "28 Проект уже закрыт • 409",
       "request": {
         "method": "POST",
         "url": "http://127.0.0.1:8080/api/projects/{{projectId}}/tasks",

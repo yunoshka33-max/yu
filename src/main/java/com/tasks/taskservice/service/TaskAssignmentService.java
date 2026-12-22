@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tasks.taskservice.cache.CatalogCache;
 import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
+import com.tasks.taskservice.assignment.AssignmentOutbox;
 
 @Service
 @Transactional(readOnly = true)
@@ -19,18 +20,21 @@ public class TaskAssignmentService {
     private final UserRepository users;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final AssignmentOutbox outbox;
 
     public TaskAssignmentService(
             TaskAssignmentRepository assignments,
             TaskRepository tasks,
             UserRepository users,
             Clock clock,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            AssignmentOutbox outbox) {
         this.assignments = assignments;
         this.tasks = tasks;
         this.users = users;
         this.clock = clock;
         this.events = events;
+        this.outbox = outbox;
     }
 
     public TaskAssignmentResponse get(Long id) {
@@ -83,6 +87,11 @@ public class TaskAssignmentService {
         TaskAssignment saved = assignments.save(assignment);
         tasks.save(task.withStatus(saved.getStatus()));
         events.publishEvent(new CatalogCache.Changed("tasks", task.getId()));
+        if (saved.getStatus() == TaskStatus.ASSIGNED) {
+            outbox.record(saved, task.getProjectId(), "TaskAssigned");
+        } else if (saved.getStatus() == TaskStatus.COMPLETED) {
+            outbox.record(saved, task.getProjectId(), "TaskCompleted");
+        }
         return TaskAssignmentResponse.from(saved);
     }
 }

@@ -200,4 +200,29 @@ class TaskApiTest {
         assertFalse(redis.hasKey(list));
         assertEquals(TaskStatus.ASSIGNED, tasks.get(t).status());
     }
+
+    @Autowired com.tasks.taskservice.project.ProjectJournal journal;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired org.springframework.kafka.core.KafkaTemplate<String, String> kafka;
+    @org.springframework.beans.factory.annotation.Value("${tasks.topic}") String topic;
+
+    @Test
+    void duplicateDeliveryLeavesTwoUniqueEvents() throws Exception {
+        long p = projects.create(active).id();
+        long t = tasks.create(p, task).id();
+        long u = users.create(person()).id();
+        long a = assignments.create(new TaskAssignmentDto(t, u)).id();
+        org.awaitility.Awaitility.await().atMost(25, TimeUnit.SECONDS)
+                .until(() -> journal.entries(p).size() == 1);
+        String json = jdbc.queryForObject("SELECT payload FROM assignment_outbox WHERE assignment_id = ?",
+                String.class, a);
+        kafka.send(topic, Long.toString(a), json).get(10, TimeUnit.SECONDS);
+        assignments.change(a, TaskStatus.IN_PROGRESS);
+        assignments.change(a, TaskStatus.COMPLETED);
+        org.awaitility.Awaitility.await().atMost(20, TimeUnit.SECONDS)
+                .until(() -> journal.entries(p).stream().anyMatch(e -> e.kind().equals("TaskCompleted")));
+        var history = journal.entries(p);
+        assertEquals(List.of("TaskAssigned", "TaskCompleted"), history.stream().map(e -> e.kind()).toList());
+        assertEquals(2, history.stream().map(e -> e.eventId()).distinct().count());
+    }
 }
