@@ -161,4 +161,43 @@ class TaskApiTest {
         assertEquals(TaskStatus.OPEN, tasks.get(t).status());
         assignments.create(new TaskAssignmentDto(t, u));
     }
+
+    @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
+    @Autowired com.tasks.taskservice.cache.CatalogCache cache;
+    @org.springframework.beans.factory.annotation.Value("${tasks.cache.prefix}") String prefix;
+
+    @Test
+    void cacheHitAvoidsSecondLoad() {
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        String key = "test:" + UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            int result = cache.read(key, 5, new com.fasterxml.jackson.core.type.TypeReference<Integer>() {},
+                    reads::incrementAndGet);
+            assertEquals(1, result);
+        }
+        assertEquals(1, reads.get());
+    }
+
+    @Test
+    void cacheInvalidationOnlyAfterCommit() {
+        long p = projects.create(active).id();
+        long t = tasks.create(p, task).id();
+        long u = users.create(person()).id();
+        tasks.all();
+        tasks.get(t);
+        var list = prefix + "tasks";
+        var detail = list + ":" + t;
+        assertTrue(redis.getExpire(list) > 0 && redis.getExpire(list) <= 60);
+        assertTrue(redis.getExpire(detail) > 0 && redis.getExpire(detail) <= 300);
+        new org.springframework.transaction.support.TransactionTemplate(tx).executeWithoutResult(status -> {
+            assignments.create(new TaskAssignmentDto(t, u));
+            status.setRollbackOnly();
+        });
+        assertTrue(redis.hasKey(detail));
+        assertEquals(TaskStatus.OPEN, tasks.get(t).status());
+        assignments.create(new TaskAssignmentDto(t, u));
+        assertFalse(redis.hasKey(detail));
+        assertFalse(redis.hasKey(list));
+        assertEquals(TaskStatus.ASSIGNED, tasks.get(t).status());
+    }
 }

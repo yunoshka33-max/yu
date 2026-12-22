@@ -7,6 +7,8 @@ import com.tasks.taskservice.repository.*;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
+import com.tasks.taskservice.cache.CatalogCache;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
 
 @Service
@@ -16,16 +18,19 @@ public class TaskAssignmentService {
     private final TaskRepository tasks;
     private final UserRepository users;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public TaskAssignmentService(
             TaskAssignmentRepository assignments,
             TaskRepository tasks,
             UserRepository users,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events) {
         this.assignments = assignments;
         this.tasks = tasks;
         this.users = users;
         this.clock = clock;
+        this.events = events;
     }
 
     public TaskAssignmentResponse get(Long id) {
@@ -77,6 +82,7 @@ public class TaskAssignmentService {
     private TaskAssignmentResponse persist(Task task, TaskAssignment assignment) {
         TaskAssignment saved = assignments.save(assignment);
         tasks.save(task.withStatus(saved.getStatus()));
+        events.publishEvent(new CatalogCache.Changed("tasks", task.getId()));
         return TaskAssignmentResponse.from(saved);
     }
 }
